@@ -1,0 +1,19 @@
+[workspace]
+members = ["crates/wsrs", "crates/wsrs-python"]
+exclude = ["fuzz"]
+resolver = "3"
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.88"
+license = "MIT"
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+missing_debug_implementations = "deny"
+
+# Whole-program optimization for the published library and extension.
+[profile.release]
+lto = "fat"
+codegen-units = 1

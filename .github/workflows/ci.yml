@@ -1,0 +1,245 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+  # Monthly, to catch new runner images, Python and Rust releases and upstream
+  # changes.
+  schedule:
+    - cron: "0 6 1 * *"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  RUFF_OUTPUT_FORMAT: github
+  TY_OUTPUT_FORMAT: github
+
+jobs:
+  lint:
+    name: Lint and static analysis
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+      - uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # master
+        with:
+          toolchain: stable
+          components: rustfmt, clippy
+      - run: uv sync --locked
+      - run: uv run --locked pre-commit run --all-files
+      - run: make stubtest
+
+  rust:
+    name: Rust ${{ matrix.toolchain }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        # The latest stable release and the MSRV, rust-version in Cargo.toml.
+        toolchain: [stable, "1.88"]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # master
+        with:
+          toolchain: ${{ matrix.toolchain }}
+      - run: make test-rust
+
+  fuzz:
+    name: Fuzz smoke
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # master
+        with:
+          toolchain: nightly
+      - uses: taiki-e/install-action@fe3acb53a98b62c772db35de75ce0e4595e7ca8c # v2.90.8
+        with:
+          tool: cargo-fuzz@0.13.1
+      - run: make fuzz
+      - if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: fuzz-artifacts
+          path: fuzz/artifacts/
+          if-no-files-found: ignore
+
+  test:
+    # Without a version, uv uses .python-version.
+    name: Python ${{ matrix.python-version || 'dev' }} on ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        # Every Python on Linux x86_64; each include entry adds one job on the
+        # development Python for another platform.
+        os: [ubuntu-24.04]
+        python-version: ["3.11", "3.12", "3.13", "3.14", "3.14t", "3.15", "3.15t"]
+        include:
+          - os: ubuntu-24.04-arm
+          - os: macos-26-intel
+          - os: macos-26
+          - os: windows-2025
+          - os: windows-11-arm
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          python-version: ${{ matrix.python-version }}
+      - uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # master
+        with:
+          toolchain: stable
+      # --all-packages builds the wsrs workspace member into the environment.
+      - run: uv sync --locked --no-dev --all-packages --group test
+      - run: uv run --no-sync pytest
+
+  # The musllinux wheels' platform, in Alpine.
+  musllinux:
+    name: Python dev on musllinux ${{ matrix.arch }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x86_64
+            os: ubuntu-24.04
+          - arch: aarch64
+            os: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # The runner cannot execute JavaScript actions inside Alpine containers
+      # on arm64, so the tests run through docker run instead of a job
+      # container.
+      - name: Test in Alpine
+        run: |
+          docker run --rm --volume "$PWD:/work" --workdir /work \
+            --env UV_PYTHON_DOWNLOADS=never \
+            "ghcr.io/astral-sh/uv:python$(cat .python-version)-alpine" sh -euxc '
+              apk add --no-cache build-base rustup
+              rustup-init -y --profile minimal
+              . "$HOME/.cargo/env"
+              uv sync --locked --no-dev --all-packages --group test
+              uv run --no-sync pytest
+            '
+
+  package:
+    name: Source distribution
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+      - uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # master
+        with:
+          toolchain: stable
+      - name: Build the sdist and a wheel from it
+        run: |
+          uv build --package wsrs --sdist
+          uv build --wheel dist/*.tar.gz
+      # The locked test dependencies: a new release of one is Dependabot's to
+      # bring in, not a reason for this job to fail.
+      - name: Test the wheel outside the source tree
+        run: |
+          uv export --frozen --no-emit-workspace --no-hashes \
+            --only-group test -o "$RUNNER_TEMP/test-requirements.txt"
+          uv venv "$RUNNER_TEMP/wheel-test"
+          uv pip install --python "$RUNNER_TEMP/wheel-test/bin/python" dist/*.whl \
+            --requirement "$RUNNER_TEMP/test-requirements.txt"
+          cd "$RUNNER_TEMP"
+          "$RUNNER_TEMP/wheel-test/bin/python" -m pytest "$GITHUB_WORKSPACE/crates/wsrs-python/tests"
+
+  coverage:
+    name: Coverage
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    # Codecov uses OIDC, so no long-lived upload token is stored.
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+      - uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # master
+        with:
+          toolchain: stable
+          components: llvm-tools-preview
+      - uses: taiki-e/install-action@fe3acb53a98b62c772db35de75ce0e4595e7ca8c # v2.90.8
+        with:
+          tool: cargo-llvm-cov@0.8.7
+      - run: uv sync --locked
+      # Fails below either floor: fail_under in pyproject.toml for Python,
+      # --fail-under-lines in the Makefile for Rust.
+      - name: Measure Rust and Python coverage
+        run: make coverage
+      - uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
+        with:
+          disable_search: true
+          # The coverage step above gates this job; a Codecov outage should not.
+          fail_ci_if_error: false
+          files: rust.lcov,coverage.xml
+          use_oidc: true
+
+  autobahn:
+    name: Autobahn|TestSuite
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+      - uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # master
+        with:
+          toolchain: stable
+      # Every case, the compression sections 12 and 13 included, against a
+      # wsrs echo server and a wsrs echo client, in the suite's Docker image.
+      # It fails unless each case ends OK or INFORMATIONAL. The target runs
+      # `pytest -m autobahn`; every other job's pytest leaves these tests out.
+      - run: make autobahn
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: autobahn-reports
+          path: crates/wsrs-python/tests/autobahn-reports/
+          if-no-files-found: ignore
+
+  required:
+    name: Required checks
+    if: always()
+    needs: [lint, rust, fuzz, test, musllinux, package, coverage, autobahn]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Require every check to pass
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          for result in $RESULTS; do
+            test "$result" = success
+          done

@@ -1,0 +1,68 @@
+[dependency-groups]
+dev = [
+    { include-group = "lint" },
+    { include-group = "test" },
+    "maturin>=1.16.0,<2.0",
+]
+lint = [
+    # stubtest checks _core.pyi against the compiled extension.
+    "mypy>=2.4,<3",
+    "pre-commit>=4,<5",
+    "ruff>=0.17.3,<0.18",
+    "ty>=0.0.107,<0.1",
+]
+test = [
+    "coverage>=7.17.3,<8",
+    "pytest>=9.2.0,<10",
+    # Peer implementations for interoperability and differential tests.
+    "websockets>=16",
+    "wsproto>=1.3.2",
+]
+benchmark = [
+    "psutil>=7,<8",
+    "pyperf>=2.11.0,<3",
+    "pytest-codspeed>=5,<6",
+]
+
+[tool.uv]
+package = false
+
+[tool.uv.workspace]
+members = ["crates/wsrs-python"]
+
+[tool.ruff.lint]
+select = ["E4", "E7", "E9", "F", "I", "UP", "B", "SIM", "PYI", "RUF100"]
+
+[tool.ruff.lint.per-file-ignores]
+# Docstrings live in the stubs: the compiled modules carry signatures only.
+"*.pyi" = ["PYI021"]
+# A byte-identical copy of the sister libraries' guard, which supports Python
+# 3.10 and so spells datetime.timezone.utc.
+"crates/wsrs-python/benchmarks/environment.py" = ["UP017"]
+
+[tool.ty.src]
+include = ["crates/wsrs-python/python"]
+
+[tool.ty.environment]
+root = ["crates/wsrs-python/python"]
+
+[tool.coverage.run]
+branch = true
+source = ["wsrs"]
+
+[tool.coverage.report]
+show_missing = true
+precision = 2
+# The Python floor; the Rust floor is in the Makefile's coverage target.
+fail_under = 95
+
+[tool.pytest]
+minversion = "9.0"
+testpaths = ["crates/wsrs-python/tests"]
+strict_config = true
+strict_markers = true
+strict_parametrization_ids = true
+strict_xfail = true
+filterwarnings = ["error"]
+markers = ["autobahn: runs the Autobahn|TestSuite in Docker; select with -m autobahn"]
+addopts = ["-m", "not autobahn"]

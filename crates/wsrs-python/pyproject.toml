@@ -1,0 +1,56 @@
+[build-system]
+requires = ["maturin>=1.16.0,<2.0"]
+build-backend = "maturin"
+
+[project]
+name = "wsrs"
+dynamic = ["version"]
+description = "A fast, typed Sans-I/O WebSocket library for Python."
+readme = "../../README.md"
+requires-python = ">=3.11"
+license = "MIT"
+license-files = ["LICENSE"]
+keywords = ["websocket", "rfc6455", "protocol", "rust", "sans-io"]
+classifiers = [
+    "Development Status :: 2 - Pre-Alpha",
+    "Intended Audience :: Developers",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3 :: Only",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+    "Programming Language :: Python :: 3.15",
+    "Programming Language :: Python :: Free Threading :: 2 - Beta",
+    "Programming Language :: Python :: Implementation :: CPython",
+    "Programming Language :: Rust",
+    "Topic :: Internet :: WWW/HTTP",
+    "Typing :: Typed",
+]
+dependencies = []
+
+[project.urls]
+Changelog = "https://github.com/cnzakii/wsrs/blob/main/CHANGELOG.md"
+Source = "https://github.com/cnzakii/wsrs"
+Issues = "https://github.com/cnzakii/wsrs/issues"
+
+[tool.maturin]
+bindings = "pyo3"
+module-name = "wsrs._core"
+python-source = "python"
+exclude = [
+    "python/**/__pycache__",
+    "python/**/*.pyc",
+    "python/**/*.pyo",
+]
+
+[tool.uv]
+cache-keys = [
+    { file = "pyproject.toml" },
+    { file = "Cargo.toml" },
+    { file = "src/**/*.rs" },
+    { file = "../wsrs/Cargo.toml" },
+    { file = "../wsrs/src/**/*.rs" },
+    { file = "../../Cargo.toml" },
+    { file = "../../Cargo.lock" },
+]
