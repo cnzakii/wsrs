@@ -1,0 +1,49 @@
+name: CodSpeed
+
+# Runs on every main push so pull requests always have a baseline to compare.
+on:
+  pull_request:
+  push:
+    branches: [main]
+  # CodSpeed starts its backtests of earlier commits through manual runs.
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# A pull request run supersedes its previous one; each main commit keeps its
+# own group so none of them loses its baseline.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  cancel-in-progress: true
+
+jobs:
+  benchmarks:
+    name: Benchmarks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    # CodSpeed uses OIDC, so no long-lived upload token is stored.
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # CodSpeed's tracing needs the setup-python interpreter, not a uv-managed one.
+      - id: python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version-file: .python-version
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+      - uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # master
+        with:
+          toolchain: stable
+      # --all-packages builds the wsrs workspace member in release mode.
+      - run: uv sync --locked --no-dev --all-packages --group test --group benchmark
+        env:
+          UV_PYTHON: ${{ steps.python.outputs.python-path }}
+      - uses: CodSpeedHQ/action@b1f28b5eccf7cb5bfe6a2a89cb3053eb67f1150c # v5.8.0
+        with:
+          mode: simulation
+          run: uv run --no-sync pytest crates/wsrs-python/benchmarks/test_codspeed.py --codspeed

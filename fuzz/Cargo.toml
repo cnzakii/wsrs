@@ -1,0 +1,40 @@
+[package]
+name = "wsrs-fuzz"
+version = "0.0.0"
+publish = false
+edition = "2024"
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+libfuzzer-sys = "0.4"
+wsrs = { path = "../crates/wsrs" }
+
+[[bin]]
+name = "wsrs_receive"
+path = "fuzz_targets/wsrs_receive.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "wsrs_split"
+path = "fuzz_targets/wsrs_split.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "wsrs_roundtrip"
+path = "fuzz_targets/wsrs_roundtrip.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "wsrs_handshake"
+path = "fuzz_targets/wsrs_handshake.rs"
+test = false
+doc = false
+bench = false

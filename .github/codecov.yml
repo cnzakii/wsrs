@@ -1,0 +1,11 @@
+# The floors are in pyproject.toml (fail_under) and the Makefile's coverage
+# target (--fail-under-lines).
+coverage:
+  status:
+    project:
+      default:
+        target: auto
+        threshold: 1%
+    patch:
+      default:
+        target: 95%

@@ -1,0 +1,5 @@
+# Runtime names the stub leaves out on purpose.
+# PyO3 builds __all__ as classes are added; __init__.py defines the public one.
+wsrs._core.__all__
+# What Connection.events() returns; the stub types it as Iterator[_Event].
+wsrs._core.EventIterator
