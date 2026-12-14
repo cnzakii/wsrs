@@ -168,6 +168,13 @@ async def wstest(mode: str, spec: dict, *options: str) -> None:
         # Unbuffered, so the log shows the last case even if wstest dies.
         "--env",
         "PYTHONUNBUFFERED=1",
+        # wstest runs on PyPy, which makes its GC nursery half the "cache
+        # size" in /proc/cpuinfo once that is over 8 MB (pypy/pypy,
+        # rpython/memory/gc/env.py). Intel CI runners report their 480 MB L3
+        # there, and wstest grows until the OOM killer stops it; 4 MB is the
+        # size PyPy picks on AMD runners, which report the L2.
+        "--env",
+        "PYPY_GC_NURSERY=4MB",
         *options,
         IMAGE,
         "wstest",
