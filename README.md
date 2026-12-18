@@ -283,8 +283,8 @@ protocol libraries for Python in this family that `wsrs` runs over.
 
 ## Contributing
 
-See [CONTRIBUTING.md][contributing-guide] for development, testing, and release
-guidance.
+See [CONTRIBUTING.md][contributing-guide] for development and testing, and
+[RELEASING.md][releasing-guide] for releases.
 
 ## License
 
@@ -293,6 +293,7 @@ MIT
 [autobahn]: https://github.com/crossbario/autobahn-testsuite
 [benchmark-script]: https://github.com/cnzakii/wsrs/blob/main/crates/wsrs-python/benchmarks/compare.py
 [contributing-guide]: https://github.com/cnzakii/wsrs/blob/main/CONTRIBUTING.md
+[releasing-guide]: https://github.com/cnzakii/wsrs/blob/main/RELEASING.md
 [python-api]: https://github.com/cnzakii/wsrs/blob/main/crates/wsrs-python/python/wsrs/_core.pyi
 [rfc6455]: https://www.rfc-editor.org/rfc/rfc6455
 [rfc7692]: https://www.rfc-editor.org/rfc/rfc7692
